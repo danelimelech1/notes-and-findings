@@ -39,6 +39,8 @@ That timing makes it a practical place to hook and draw our UI in sync with the 
 So what we really want is to redirect calls to EndScene into our own code, and then still let the original EndScene run.\
 This technique is called a detour. Before we dive deeper into the details, let's look at a quick C++ example.
 
+## Function Hooking with Detours in C++
+
 Start with a small function:
 ```cpp
 __declspec(noinline) int Add(int a, int b)
@@ -86,3 +88,47 @@ goes through `HookedAdd`, producing:
 ```
 Function intercepted!
 ```
+
+## Detours Internals: An Assembly-Level Breakdown
+
+To see what happens behind the scenes, let's run the example we've written under a debugger.
+
+> [!NOTE]
+> Before proceeding, make sure to build the project in Release mode. We won't go into the details here.
+
+I used [WinDbg](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/) as the debugger and [Cheat Engine](https://www.cheatengine.org/) for this example because it makes it easier to visualize what we're looking for.\
+
+
+I placed breakpoints before and after the Detours operations to compare the Add function before and after it is modified:
+<br>
+<br>
+<img width="868" height="287" alt="image" src="https://github.com/user-attachments/assets/a2a72079-e5da-4e1a-a831-8433100b502b" />
+<br>
+<br>
+At the first breakpoint, we can see that the original code of the Add function is still untouched:
+<br>
+<br>
+<img width="498" height="167" alt="image" src="https://github.com/user-attachments/assets/d2707d4a-f550-4cc5-a4e9-748342623e60" />
+<br>
+<br>
+Detours needs to place a JMP instruction at the beginning of `Add` to redirect execution to `HookedAdd`.\
+However, inserting an instruction would shift the existing code and potentially break address references.\
+Instead, Detours overwrites the first few instructions while preserving them for later execution.
+
+On the 32-bit x86 architecture, a near relative JMP instruction occupies 5 bytes.\
+If the first instruction were also 5 bytes long, things would be simpler, as we could simply replace it with the jump.\
+In our case, overwriting only the first 5 bytes would partially overwrite the third instruction, leaving it corrupted.
+
+> [!NOTE]
+> It's important to remember that the overwritten instructions are not discarded; they are preserved to be executed later.\
+> These bytes are commonly referred to as **stolen bytes**.
+
+
+What we know for sure is that we need the first 5 bytes to replace them with the JMP instruction.\
+Since taking these bytes would corrupt the third instruction, our stolen bytes will total 6 bytes in this case (the first three instructions).
+
+Replacing the first 5 bytes leaves the remaining byte (`08`).\
+Detours replaces it with a padding instruction such as `INT 3` (CC) or `NOP` (90).
+
+
+
