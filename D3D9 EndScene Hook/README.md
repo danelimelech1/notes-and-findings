@@ -129,6 +129,35 @@ Since taking these bytes would corrupt the third instruction, our stolen bytes w
 
 Replacing the first 5 bytes leaves the remaining byte (`08`).\
 Detours replaces it with a padding instruction such as `INT 3` (CC) or `NOP` (90).
+<br>
+<br>
+<img width="523" height="146" alt="image" src="https://github.com/user-attachments/assets/cce2a631-21a1-4cf3-8fa1-37ad8eacc732" />
+<br>
+<br>
+The changes are highlighted in green, while the orange address marks where execution resumes once the stolen bytes are executed.
 
-
-
+Now, let's take a look at `HookedAdd`:
+<br>
+<br>
+<img width="767" height="224" alt="image" src="https://github.com/user-attachments/assets/12bb8105-3a53-4c7b-b8ee-4da9f51120ec" />
+<br>
+<br>
+This is our HookedAdd function, which prints "Function Intercepted".\
+The interesting part here is the final `JMP` instruction, which redirects execution to the address stored in `OriginalAdd`.
+<br>
+<br>
+Initially, `OriginalAdd` pointed to `Add`.\
+After the hook is installed, it points to a separate memory region (probably allocated at runtime using [VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)),\
+This region, known as the **Gateway** which contains the stolen bytes and a jump back to the remaining instructions of `Add`.\
+<br>
+The address highlighted in blue (0x00D000D8) is the entry point of the Gateway. Let's take a look at what it contains.
+<br>
+<br>
+<img width="582" height="98" alt="image" src="https://github.com/user-attachments/assets/12600591-4b85-4ea7-be4c-d1f44ebcf3c9" />
+<br>
+<br>
+Here we see the overwritten instructions, followed by a JMP back to the address previously highlighted in orange.\
+This way, we preserve the original execution flow of the function.
+<br>
+<br>
+This technique is also called Trampoline Hooking because execution "bounces" to the hook and back to the original function.
